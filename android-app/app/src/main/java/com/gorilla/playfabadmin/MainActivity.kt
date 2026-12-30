@@ -48,7 +48,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = bg
         titleId = getPreferences(MODE_PRIVATE).getString("title_id", "") ?: ""
         apiRoot = getPreferences(MODE_PRIVATE).getString("api_root", "") ?: ""
-        showLogin()
+        showPinGate()
     }
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -97,10 +97,32 @@ class MainActivity : Activity() {
         }
 
     private fun header(subtitle: String) {
-        root.addView(text("GORILLA / PLAYFAB ADMIN", 22f, true))
+        root.addView(text("PROJECT ULTRA ADMIN", 22f, true))
         root.addView(text(subtitle, 14f))
         root.addView(View(this).apply { setBackgroundColor(red) },
             LinearLayout.LayoutParams(-1, dp(2)).apply { topMargin = dp(4); bottomMargin = dp(12) })
+    }
+
+    private fun normalizePin(value: String): String =
+        value.trim().lowercase().replace(Regex("\\s+"), " ").replace("one two three", "1 2 3")
+
+    private fun showPinGate() {
+        ticket = ""
+        selectedId = ""
+        page()
+        header("Private PIN required")
+        root.addView(text("Enter the access PIN to open Project Ultra Admin.", 14f))
+        val pinField = field("Access PIN")
+        pinField.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        root.addView(pinField)
+        root.addView(btn("UNLOCK ADMIN APP") {
+            if (normalizePin(pinField.text.toString()) == "ben jammy 1 2 3") {
+                showLogin()
+            } else {
+                alert("Incorrect access PIN.")
+            }
+        })
+        root.addView(text("The PIN is a convenience lock. Real moderation security is enforced by the backend's owner/admin permissions.", 12f))
     }
 
     private fun showLogin() {
@@ -168,7 +190,7 @@ class MainActivity : Activity() {
         root.addView(text("Timed ban duration in hours", 14f, true))
         hoursField = field("Example: 24 = one day", "24", InputType.TYPE_CLASS_NUMBER); root.addView(hoursField)
         root.addView(btn("BAN FOR ENTERED HOURS", ::timedBan))
-        root.addView(btn("PERMANENT BAN", ::permanentBan))
+        root.addView(btn("PERMANENT BAN", ::permanentBan))\n        root.addView(btn("UNBAN SELECTED PLAYER", ::unbanPlayer))
         if (role == "owner") root.addView(btn("GIVE ADMIN TO SELECTED PLAYER", ::giveAdmin))
         root.addView(btn("Log out", ::showLogin))
         root.addView(text("Username search works only after your trusted game server registers the canonical in-game name.", 12f))
@@ -245,6 +267,17 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun unbanPlayer() {
+        val id = selectedId
+        if (id.isBlank()) { alert("Search for and select a player first."); return }
+        confirm("Confirm unban", "Are you sure you want to unban $selectedName?\\nThis will revoke all active PlayFab bans for this player.") {
+            runTask("Removing ban…") {
+                backend("/api/players/unban", JSONObject().put("playFabId", id))
+                runOnUiThread { info("Unban request succeeded.") }
+            }
+        }
+    }
+
     private fun backend(path: String, body: JSONObject) = post("$apiRoot$path", body, ticket)
 
     private fun post(urlText: String, body: JSONObject, bearer: String?): JSONObject {
@@ -280,7 +313,7 @@ class MainActivity : Activity() {
     }
 
     private fun alert(message: String) {
-        AlertDialog.Builder(this).setTitle("Gorilla PlayFab Admin").setMessage(message).setPositiveButton("OK", null).show()
+        AlertDialog.Builder(this).setTitle("Project Ultra Admin").setMessage(message).setPositiveButton("OK", null).show()
     }
 
     private fun info(message: String) = alert(message)
