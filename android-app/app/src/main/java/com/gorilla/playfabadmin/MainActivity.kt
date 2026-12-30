@@ -271,7 +271,7 @@ class MainActivity : Activity() {
     private fun unbanPlayer() {
         val id = selectedId
         if (id.isBlank()) { alert("Search for and select a player first."); return }
-        confirm("Confirm unban", "Are you sure you want to unban $selectedName?\\nThis will revoke all active PlayFab bans for this player.") {
+        confirm("Confirm unban", "Are you sure you want to unban $selectedName?\nThis will revoke all active PlayFab bans for this player.") {
             runTask("Removing ban…") {
                 backend("/api/players/unban", JSONObject().put("playFabId", id))
                 runOnUiThread { info("Unban request succeeded.") }
