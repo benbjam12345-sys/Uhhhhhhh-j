@@ -10,6 +10,8 @@ Create a PlayFab title in your own PlayFab account, then configure these environ
 - `PLAYFAB_SECRET_KEY`: your title secret key; backend only.
 - `OWNER_PLAYFAB_ID`: the exact PlayFab ID for the one owner account.
 - `GAME_SERVER_KEY`: a long random secret used only by your own authoritative game server.
+- `ADMIN_PIN`: the normalized owner passcode checked by the server.
+- `ADMIN_SESSION_SECRET`: a random signing secret of at least 32 characters for eight-hour admin sessions.
 - `STORE_PATH`: location for the username/admin/audit JSON store. This location must be on persistent storage.
 - `PORT`: hosting port, usually supplied by the platform.
 - `ALLOWED_ORIGIN`: optional if a browser-based admin UI needs CORS.
@@ -41,7 +43,8 @@ PlayFab's Server/BanUsers and Server/RevokeAllBansForUser apply and revoke PlayF
 
 ## API endpoints
 
-- `POST /api/me` — authenticated PlayFab ID and role.
+- `POST /api/admin/login` — exchange the owner passcode for a signed, eight-hour admin session.
+- `POST /api/me` — authenticated owner ID and role.
 - `POST /api/players/search` — admin-only username/PlayFab ID search.
 - `POST /api/players/grant-admin` — owner-only admin grant.
 - `POST /api/players/ban` — timed ban (hours + reason).
@@ -51,4 +54,4 @@ PlayFab's Server/BanUsers and Server/RevokeAllBansForUser apply and revoke PlayF
 - `POST /api/game/check-access` — validate session ticket and deny currently banned players.
 - `GET /health` — health check.
 
-Every admin API call re-authenticates the PlayFab session ticket and verifies the caller's server-side role. The admin grant, ban, permanent-ban, and unban operations are recorded in the audit trail (last 1000 actions).
+Every admin API call validates the signed, time-limited owner session issued after the PIN check. The game access endpoint separately validates a player's real PlayFab session ticket. The admin grant, ban, permanent-ban, and unban operations are recorded in the audit trail (last 1000 actions).
