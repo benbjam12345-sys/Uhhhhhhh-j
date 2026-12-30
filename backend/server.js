@@ -123,7 +123,7 @@ function makeOwnerToken() {
 }
 function authenticate(req) {
   const header = req.headers.authorization || "";
-  const match = /^Bearer\\s+(.+)$/i.exec(header);
+  const match = /^Bearer\s+(.+)$/i.exec(header);
   if (!match) throw new HttpError(401, "Unlock the admin app with the owner PIN first.");
   const token = match[1].trim();
   const parts = token.split(".");
