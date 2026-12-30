@@ -1,4 +1,4 @@
-name: Build Project Ultra Admin APK
+name: Build Spring Cleaning PIN-Only PlayFab Admin APK
 on:
   workflow_dispatch:
   push:
@@ -30,10 +30,17 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         working-directory: android-app
-        run: gradle --no-daemon assembleDebug
+        env:
+          ADMIN_API_ROOT: ${{ secrets.ADMIN_API_ROOT }}
+        run: |
+          if [ -n "$ADMIN_API_ROOT" ]; then
+            gradle --no-daemon -PadminApiRoot="$ADMIN_API_ROOT" assembleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Project-Ultra-Admin-debug-apk
+          name: Spring-Cleaning-PlayFab-Admin-debug-apk
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
