@@ -111,7 +111,7 @@ class MainActivity : Activity() {
         root.addView(pinField)
         root.addView(btn("UNLOCK ADMIN APP") {
             val pin = normalizePin(pinField.text.toString())
-            if (pin != "ben b jammy") {
+            if (pin != "benbjammy") {
                 alert("Incorrect owner passcode.")
             } else {
                 connectWithPin(pin)
