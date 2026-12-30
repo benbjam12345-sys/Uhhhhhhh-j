@@ -24,18 +24,13 @@ class MainActivity : Activity() {
     private val bg = Color.rgb(12, 12, 12)
     private val panel = Color.rgb(25, 25, 25)
     private val red = Color.rgb(235, 35, 45)
-    private var titleId = ""
-    private var apiRoot = ""
+    private var apiRoot = BuildConfig.ADMIN_API_ROOT.trim().trimEnd('/')
     private var ticket = ""
     private var myId = ""
     private var role = "player"
     private var selectedId = ""
     private var selectedName = ""
     private lateinit var root: LinearLayout
-    private lateinit var titleField: EditText
-    private lateinit var apiField: EditText
-    private lateinit var emailField: EditText
-    private lateinit var passwordField: EditText
     private lateinit var searchField: EditText
     private lateinit var resultsBox: LinearLayout
     private lateinit var selectedLabel: TextView
@@ -46,8 +41,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
-        titleId = getPreferences(MODE_PRIVATE).getString("title_id", "") ?: ""
-        apiRoot = getPreferences(MODE_PRIVATE).getString("api_root", "") ?: ""
         showPinGate()
     }
 
@@ -97,85 +90,63 @@ class MainActivity : Activity() {
         }
 
     private fun header(subtitle: String) {
-        root.addView(text("PROJECT ULTRA ADMIN", 22f, true))
+        root.addView(text("SPRING CLEANING ADMIN", 22f, true))
         root.addView(text(subtitle, 14f))
         root.addView(View(this).apply { setBackgroundColor(red) },
             LinearLayout.LayoutParams(-1, dp(2)).apply { topMargin = dp(4); bottomMargin = dp(12) })
     }
 
     private fun normalizePin(value: String): String =
-        value.trim().lowercase().replace(Regex("\\s+"), " ").replace("one two three", "1 2 3")
+        value.trim().lowercase().replace(Regex("\\s+"), " ")
 
     private fun showPinGate() {
         ticket = ""
         selectedId = ""
+        selectedName = ""
         page()
-        header("Private PIN required")
-        root.addView(text("Enter the access PIN to open Project Ultra Admin.", 14f))
-        val pinField = field("Access PIN")
+        header("Owner access")
+        root.addView(text("Enter the owner passcode to open player moderation.", 14f))
+        val pinField = field("Owner passcode")
         pinField.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         root.addView(pinField)
         root.addView(btn("UNLOCK ADMIN APP") {
-            if (normalizePin(pinField.text.toString()) == "ben jammy 1 2 3") {
-                showLogin()
+            val pin = normalizePin(pinField.text.toString())
+            if (pin != "ben b jammy") {
+                alert("Incorrect owner passcode.")
             } else {
-                alert("Incorrect access PIN.")
+                connectWithPin(pin)
             }
         })
-        root.addView(text("The PIN is a convenience lock. Real moderation security is enforced by the backend's owner/admin permissions.", 12f))
-    }
-
-    private fun showLogin() {
-        ticket = ""
-        selectedId = ""
-        page()
-        header("Owner and moderator sign-in")
-        root.addView(text("PlayFab Title ID", 14f, true))
-        titleField = field("Your game's Title ID", titleId); root.addView(titleField)
-        root.addView(text("Backend HTTPS URL", 14f, true))
-        apiField = field("https://your-function-app.azurewebsites.net", apiRoot); root.addView(apiField)
-        root.addView(text("PlayFab account email", 14f, true))
-        emailField = field("Email address", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS); root.addView(emailField)
-        root.addView(text("Password", 14f, true))
-        passwordField = field("PlayFab password", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD); root.addView(passwordField)
-        root.addView(btn("Sign in", ::login))
-        root.addView(text("The Title Secret Key belongs only on the backend. Never put it in this APK.", 12f))
-    }
-
-    private fun login() {
-        val title = titleField.text.toString().trim()
-        val base = apiField.text.toString().trim().trimEnd('/')
-        val email = emailField.text.toString().trim()
-        val pass = passwordField.text.toString()
-        if (title.isBlank() || base.isBlank() || email.isBlank() || pass.isBlank()) {
-            alert("Fill in Title ID, backend URL, email, and password."); return
+        if (apiRoot.isBlank()) {
+            root.addView(text("Admin service is not connected in this build yet. The passcode opens the interface, but live player search and moderation require the backend to be deployed and its URL added to the build.", 12f))
+        } else {
+            root.addView(text("Private owner console · backend connection enabled", 12f))
         }
-        if (!base.startsWith("https://")) { alert("Use the HTTPS URL of your deployed backend."); return }
-        runTask("Signing in…") {
-            val login = post("https://$title.playfabapi.com/Client/LoginWithEmailAddress",
-                JSONObject().put("TitleId", title).put("Email", email).put("Password", pass), null)
-            val newTicket = login.optString("SessionTicket")
-            val newId = login.optString("PlayFabId")
-            if (newTicket.isBlank() || newId.isBlank()) error("PlayFab did not return a valid session ticket.")
-            titleId = title
-            apiRoot = base
-            ticket = newTicket
-            myId = newId
-            getPreferences(MODE_PRIVATE).edit().putString("title_id", titleId).putString("api_root", apiRoot).apply()
-            val me = backend("/api/me", JSONObject())
-            role = me.optString("role", "player")
-            if (role != "owner" && role != "admin") {
-                ticket = ""
-                error("This account has no admin permissions in the configured backend.")
-            }
+    }
+
+    private fun connectWithPin(pin: String) {
+        if (apiRoot.isBlank()) {
+            ticket = ""
+            myId = "Not connected"
+            role = "owner"
+            showDashboard()
+            alert("Passcode accepted. The admin interface is open, but live player data is unavailable because this APK has no deployed backend URL configured yet.")
+            return
+        }
+        runTask("Unlocking admin…") {
+            val data = post("$apiRoot/api/admin/login", JSONObject().put("pin", pin), null)
+            ticket = data.optString("token")
+            myId = data.optString("playFabId", "Owner")
+            role = data.optString("role", "owner")
+            if (ticket.isBlank() || role != "owner") error("The admin server did not return a valid owner session.")
             runOnUiThread { showDashboard() }
         }
     }
 
     private fun showDashboard() {
         page()
-        header("Signed in as ${role.uppercase()}")
-        root.addView(text("Your PlayFab ID: $myId", 13f))
+        header(if (ticket.isBlank()) "Owner console · backend disconnected" else "Signed in as OWNER")
+        root.addView(text(if (ticket.isBlank()) "Passcode accepted locally; this APK is not connected to live PlayFab data." else "Owner PlayFab ID: $myId", 13f))
         root.addView(text("Search by in-game username or PlayFab ID", 14f, true))
         searchField = field("Enter username or PlayFab ID"); root.addView(searchField)
         root.addView(btn("Search players", ::searchPlayers))
@@ -193,7 +164,7 @@ class MainActivity : Activity() {
         root.addView(btn("PERMANENT BAN", ::permanentBan))
         root.addView(btn("UNBAN SELECTED PLAYER", ::unbanPlayer))
         if (role == "owner") root.addView(btn("GIVE ADMIN TO SELECTED PLAYER", ::giveAdmin))
-        root.addView(btn("Log out", ::showLogin))
+        root.addView(btn("Lock app", ::showPinGate))
         root.addView(text("Username search works only after your trusted game server registers the canonical in-game name.", 12f))
     }
 
@@ -279,7 +250,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun backend(path: String, body: JSONObject) = post("$apiRoot$path", body, ticket)
+    private fun backend(path: String, body: JSONObject): JSONObject {
+        if (apiRoot.isBlank()) throw IllegalStateException("Live search/moderation is not connected. The admin backend must be deployed and its URL configured in this APK.")
+        if (ticket.isBlank()) throw IllegalStateException("There is no active owner session. Lock and unlock the app again after the backend is configured.")
+        return post("$apiRoot$path", body, ticket)
+    }
 
     private fun post(urlText: String, body: JSONObject, bearer: String?): JSONObject {
         val conn = URL(urlText).openConnection() as HttpURLConnection
