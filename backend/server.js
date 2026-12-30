@@ -237,7 +237,7 @@ const server = http.createServer(async (req, res) => {
       }
       const result = await playfab("BanUsers", { Bans: [item] });
       const store = actor.store;
-      addAudit(store, actor.playFabId, url.pathname.endsWith("/ban") ? "timed-ban" : "permanent-ban", targetId,
+      addAudit(store, actor.playFabId, url.pathname === "/api/players/ban" ? "timed-ban" : "permanent-ban", targetId,
         { reason, durationHours: item.DurationInHours ?? null });
       writeStore(store);
       return json(res, 200, { ok: true, bans: result.BanData || [] });
