@@ -27,9 +27,9 @@ This server uses only Node.js built-ins, so no npm dependencies are required. Us
 
 ## Admin app
 
-The app asks for a local convenience PIN (`Ben Jammy 1 2 3`; the spoken equivalent “Ben Jammy one two three” is accepted), then signs in to your PlayFab title with a PlayFab account email/password. Enter this service's public HTTPS base URL in the app.
+The Android app uses a single owner passcode (Ben B Jammy) and does not ask for a PlayFab email or password. The app calls POST /api/admin/login; the backend checks ADMIN_PIN from its environment and returns a signed, eight-hour owner session. Set ADMIN_PIN on the backend host to the lowercase normalized value accepted by the app. Set ADMIN_SESSION_SECRET to a random secret of at least 32 characters. The app must be built with the backend HTTPS URL via gradle -PadminApiRoot=https://YOUR-HOST assembleDebug; if that URL is blank, the passcode unlocks only the local interface and live search/actions remain disconnected.
 
-The PIN is not a cryptographic secret: an APK can be reverse-engineered. The actual authority is server-verified PlayFab sign-in plus server-side role checking. Only the PlayFab ID configured as `OWNER_PLAYFAB_ID` can grant other users administrator privileges. Admins can search registered usernames/IDs, create timed bans with a required reason, permanent bans with a required reason, and unban a player after a confirmation prompt.
+The passcode is not a strong security boundary because it can be extracted from a distributed APK. The server validates it and signs short-lived owner sessions, but anyone who obtains the passcode can act as owner. Treat it as a convenience owner lock and rotate it if it leaks. Keep the PlayFab Title Secret Key and session-signing secret exclusively on the backend. Only an owner session can grant other users administrator privileges.
 
 ## Username lookup
 
