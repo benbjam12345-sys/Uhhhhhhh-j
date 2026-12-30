@@ -44,6 +44,7 @@ jobs:
           cp backend/server.js backend/package.json backend/README.md backend/.env.example backend/Dockerfile dist/SpringCleaning23_PlayFab_Server_Integration_Kit/
           cat > dist/SpringCleaning23_PlayFab_Server_Integration_Kit/BUILD_STATUS.txt <<'EOF'
           Backend source only. This archive is not a deployed live server.
+          It supports PIN-only owner admin sessions and verified PlayFab display-name registration.
           Before using it, configure PLAYFAB_TITLE_ID, PLAYFAB_SECRET_KEY,
           OWNER_PLAYFAB_ID, GAME_SERVER_KEY, ADMIN_PIN, and ADMIN_SESSION_SECRET
           as private environment variables on your hosting provider.
