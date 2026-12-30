@@ -1,0 +1,1 @@
+Project Ultra Admin build notes. App title: Project Ultra Admin. Access gate is a convenience PIN; all real permissions are checked by the backend.
