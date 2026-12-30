@@ -3,12 +3,15 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 
 const PORT = Number(process.env.PORT || 8080);
 const TITLE_ID = (process.env.PLAYFAB_TITLE_ID || "").trim();
 const SECRET_KEY = (process.env.PLAYFAB_SECRET_KEY || "").trim();
 const OWNER_PLAYFAB_ID = (process.env.OWNER_PLAYFAB_ID || "").trim();
 const GAME_SERVER_KEY = (process.env.GAME_SERVER_KEY || "").trim();
+const ADMIN_PIN = (process.env.ADMIN_PIN || "").trim();
+const ADMIN_SESSION_SECRET = (process.env.ADMIN_SESSION_SECRET || "").trim();
 const STORE_PATH = path.resolve(process.env.STORE_PATH || "./data/project-ultra-store.json");
 const ALLOWED_ORIGIN = (process.env.ALLOWED_ORIGIN || "").trim();
 const MAX_REASON = 140;
@@ -26,6 +29,8 @@ function ensureConfig() {
   if (!SECRET_KEY) missing.push("PLAYFAB_SECRET_KEY");
   if (!OWNER_PLAYFAB_ID) missing.push("OWNER_PLAYFAB_ID");
   if (!GAME_SERVER_KEY) missing.push("GAME_SERVER_KEY");
+  if (!ADMIN_PIN) missing.push("ADMIN_PIN");
+  if (!ADMIN_SESSION_SECRET || ADMIN_SESSION_SECRET.length < 32) missing.push("ADMIN_SESSION_SECRET (at least 32 characters)");
   if (missing.length) {
     console.error("Missing required environment variables:", missing.join(", "));
     process.exit(1);
@@ -101,18 +106,38 @@ async function playfab(api, payload) {
   }
   return result.data || {};
 }
-async function authenticate(req) {
+function constantTimeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+function makeOwnerToken() {
+  const now = Date.now();
+  const payload = Buffer.from(JSON.stringify({
+    role: "owner",
+    iat: now,
+    exp: now + 8 * 60 * 60 * 1000
+  })).toString("base64url");
+  const signature = crypto.createHmac("sha256", ADMIN_SESSION_SECRET).update(payload).digest("base64url");
+  return payload + "." + signature;
+}
+function authenticate(req) {
   const header = req.headers.authorization || "";
-  const match = /^Bearer\s+(.+)$/i.exec(header);
-  if (!match) throw new HttpError(401, "Sign in to PlayFab first.");
-  const ticket = match[1].trim();
-  const data = await playfab("AuthenticateSessionTicket", { SessionTicket: ticket });
-  const user = data.UserInfo || data.Info || {};
-  const playFabId = safeString(user.PlayFabId || data.PlayFabId, 64);
-  if (!playFabId) throw new HttpError(401, "PlayFab session ticket was not accepted.");
-  const store = readStore();
-  const role = playFabId === OWNER_PLAYFAB_ID ? "owner" : (store.adminIds.includes(playFabId) ? "admin" : "player");
-  return { playFabId, role, store };
+  const match = /^Bearer\\s+(.+)$/i.exec(header);
+  if (!match) throw new HttpError(401, "Unlock the admin app with the owner PIN first.");
+  const token = match[1].trim();
+  const parts = token.split(".");
+  if (parts.length !== 2) throw new HttpError(401, "Admin session is invalid. Unlock again.");
+  const [payloadPart, suppliedSignature] = parts;
+  const expectedSignature = crypto.createHmac("sha256", ADMIN_SESSION_SECRET).update(payloadPart).digest("base64url");
+  if (!constantTimeEqual(suppliedSignature, expectedSignature)) throw new HttpError(401, "Admin session is invalid. Unlock again.");
+  let payload;
+  try { payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8")); }
+  catch { throw new HttpError(401, "Admin session is invalid. Unlock again."); }
+  if (payload.role !== "owner" || !Number.isFinite(payload.exp) || payload.exp <= Date.now()) {
+    throw new HttpError(401, "Admin session expired. Enter the owner PIN again.");
+  }
+  return { playFabId: OWNER_PLAYFAB_ID, role: "owner", store: readStore() };
 }
 async function requireAuth(req) {
   req.actor = await authenticate(req);
@@ -173,6 +198,20 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method !== "POST") throw new HttpError(405, "Use POST for this endpoint.");
     const data = await body(req);
+
+    if (url.pathname === "/api/admin/login") {
+      const suppliedPin = safeString(data.pin, 120);
+      if (!suppliedPin || !constantTimeEqual(suppliedPin, ADMIN_PIN)) {
+        throw new HttpError(401, "Incorrect owner PIN.");
+      }
+      return json(res, 200, {
+        ok: true,
+        token: makeOwnerToken(),
+        role: "owner",
+        playFabId: OWNER_PLAYFAB_ID,
+        expiresInSeconds: 28800
+      });
+    }
 
     if (url.pathname === "/api/me") {
       const actor = await requireAuth(req);
