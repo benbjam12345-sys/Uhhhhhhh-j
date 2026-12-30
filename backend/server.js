@@ -321,8 +321,35 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
 
+    if (url.pathname === "/api/game/register-self-name") {
+      const actor = await authenticatePlayer(req);
+      const requestedName = safeString(data.gameUsername, 32);
+      if (!/^[A-Za-z0-9_ -]{2,24}$/.test(requestedName)) {
+        throw new HttpError(400, "Username must be 2–24 letters, numbers, spaces, underscores, or hyphens.");
+      }
+      const info = await playfab("GetUserAccountInfo", { PlayFabId: actor.playFabId });
+      const verifiedName = safeString(info.UserInfo?.TitleInfo?.DisplayName, 32);
+      if (!verifiedName || verifiedName.toLocaleLowerCase() !== requestedName.toLocaleLowerCase()) {
+        throw new HttpError(403, "The supplied name does not match this player's verified PlayFab title display name.");
+      }
+      const store = readStore();
+      store.players[actor.playFabId] = {
+        ...(store.players[actor.playFabId] || {}),
+        gameUsername: verifiedName,
+        displayName: verifiedName,
+        updatedAt: new Date().toISOString()
+      };
+      writeStore(store);
+      return json(res, 200, { ok: true, playFabId: actor.playFabId, gameUsername: verifiedName });
+    }
+
     if (url.pathname === "/api/game/check-access") {
       const actor = await authenticatePlayer(req);
+      const store = readStore();
+      const isOwner = actor.playFabId === OWNER_PLAYFAB_ID;
+      const isAdmin = isOwner || store.adminIds.includes(actor.playFabId);
+      const role = isOwner ? "owner" : (isAdmin ? "admin" : "player");
+      const identity = { playFabId: actor.playFabId, role, isAdmin, isOwner };
       const result = await playfab("GetUserBans", { PlayFabId: actor.playFabId });
       const bans = Array.isArray(result.BanData) ? result.BanData : [];
       const activeBan = bans.find(isBanned);
@@ -330,10 +357,11 @@ const server = http.createServer(async (req, res) => {
         return json(res, 403, {
           allowed: false,
           reason: activeBan.Reason || "Access blocked by a game ban.",
-          expires: activeBan.Expires || null
+          expires: activeBan.Expires || null,
+          ...identity
         });
       }
-      return json(res, 200, { allowed: true });
+      return json(res, 200, { allowed: true, ...identity });
     }
 
     throw new HttpError(404, "Endpoint not found.");
