@@ -121,7 +121,7 @@ function makeOwnerToken() {
   const signature = crypto.createHmac("sha256", ADMIN_SESSION_SECRET).update(payload).digest("base64url");
   return payload + "." + signature;
 }
-function authenticate(req) {
+function authenticateAdmin(req) {
   const header = req.headers.authorization || "";
   const match = /^Bearer\s+(.+)$/i.exec(header);
   if (!match) throw new HttpError(401, "Unlock the admin app with the owner PIN first.");
@@ -139,8 +139,19 @@ function authenticate(req) {
   }
   return { playFabId: OWNER_PLAYFAB_ID, role: "owner", store: readStore() };
 }
+async function authenticatePlayer(req) {
+  const header = req.headers.authorization || "";
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  if (!match) throw new HttpError(401, "Sign in to PlayFab first.");
+  const sessionTicket = match[1].trim();
+  const data = await playfab("AuthenticateSessionTicket", { SessionTicket: sessionTicket });
+  const user = data.UserInfo || data.Info || {};
+  const playFabId = safeString(user.PlayFabId || data.PlayFabId, 64);
+  if (!playFabId) throw new HttpError(401, "PlayFab session ticket was not accepted.");
+  return { playFabId };
+}
 async function requireAuth(req) {
-  req.actor = await authenticate(req);
+  req.actor = authenticateAdmin(req);
   return req.actor;
 }
 async function requireAdmin(req) {
@@ -311,7 +322,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/game/check-access") {
-      const actor = await requireAuth(req);
+      const actor = await authenticatePlayer(req);
       const result = await playfab("GetUserBans", { PlayFabId: actor.playFabId });
       const bans = Array.isArray(result.BanData) ? result.BanData : [];
       const activeBan = bans.find(isBanned);
