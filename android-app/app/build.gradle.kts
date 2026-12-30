@@ -2,7 +2,9 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+val adminApiRoot = providers.gradleProperty("adminApiRoot").orElse("").get().replace("\"", "").replace("\n", "")
 android {
+    buildFeatures { buildConfig = true }
     namespace = "com.gorilla.playfabadmin"
     compileSdk = 35
 
@@ -11,8 +13,9 @@ android {
         minSdk = 26
         // Quest headsets commonly use Android API 32; keep the app compatible.
         targetSdk = 32
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
+        buildConfigField("String", "ADMIN_API_ROOT", "\"$adminApiRoot\"")
     }
 
     signingConfigs {
