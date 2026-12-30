@@ -35,7 +35,7 @@ The passcode is not a strong security boundary because it can be extracted from 
 
 ## Username lookup
 
-The backend deliberately does not trust a random game client to claim an arbitrary username. Your authoritative game server must call `POST /api/game/register-name` with the header `X-Game-Server-Key: <GAME_SERVER_KEY>` and JSON `{"playFabId":"...","gameUsername":"..." }` after it validates the real in-game account/name mapping.
+The backend does not trust a player to register an arbitrary username. An authoritative game server can call `POST /api/game/register-name` with `X-Game-Server-Key` after validating its own canonical name mapping. A Unity client can instead call `POST /api/game/register-self-name` using that player's PlayFab Session Ticket; the backend checks the requested name against that same account's verified PlayFab title display name before storing it. The game must set its title display name to the player's canonical in-game name before registration.
 
 ## Game enforcement
 
